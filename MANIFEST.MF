@@ -1,0 +1,3 @@
+Manifest-Version: 1.0
+Main-Class: com.erplogic.sps.po.edi850.EDI850MainProcess
+
