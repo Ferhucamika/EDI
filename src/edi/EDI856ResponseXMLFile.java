@@ -88,7 +88,11 @@ public class EDI856ResponseXMLFile {
                   shipmentHeader.setShipmentIdentification(od.getThirdPartyTracking());
                }
 
-               if (od.getShippingPeriod().getDateTimePeriod().getStartDateTime().getValue() != null) {
+               // FIX #7: guard the entire null chain before accessing getValue()
+               if (od.getShippingPeriod() != null
+                     && od.getShippingPeriod().getDateTimePeriod() != null
+                     && od.getShippingPeriod().getDateTimePeriod().getStartDateTime() != null
+                     && od.getShippingPeriod().getDateTimePeriod().getStartDateTime().getValue() != null) {
                   shipmentHeader.setShipDate(od.getShippingPeriod().getDateTimePeriod().getStartDateTime().getValue());
                   shipmentHeader.setShipmentTime(od.getShippingPeriod().getDateTimePeriod().getStartDateTime().getValue());
                   shipmentHeader.setCurrentScheduledDeliveryDate(od.getShippingPeriod().getDateTimePeriod().getStartDateTime().getValue());
@@ -305,7 +309,8 @@ public class EDI856ResponseXMLFile {
                com.spscommerce.rsx.Shipment.Header.Address.Contacts addressContactsShipFrom = new com.spscommerce.rsx.Shipment.Header.Address.Contacts();
                addressContactsShipFrom.setContactTypeCode("SD");
                if (od.getShipFromLocation() != null && od.getShipFromLocation().getLocation() != null && od.getShipFromLocation().getLocation().getDescription() != null && !od.getShipFromLocation().getLocation().getDescription().isEmpty() && ((OutboundDeliveryByIDResponseShipToLocationLocationDescription)od.getShipFromLocation().getLocation().getDescription().get(0)).getDescription().getValue() != null) {
-                  addressToContacts.setContactName(((OutboundDeliveryByIDResponseShipToLocationLocationDescription)od.getShipFromLocation().getLocation().getDescription().get(0)).getDescription().getValue());
+                  // FIX #6: was setting on addressToContacts (ship-to) — copy-paste bug; must set on addressContactsShipFrom
+                  addressContactsShipFrom.setContactName(((OutboundDeliveryByIDResponseShipToLocationLocationDescription)od.getShipFromLocation().getLocation().getDescription().get(0)).getDescription().getValue());
                }
 
                shipmentFromAddress.getContacts().add(addressContactsShipFrom);
@@ -391,7 +396,7 @@ public class EDI856ResponseXMLFile {
 
                com.spscommerce.rsx.OrderLevel.Address orderLevelAddress = new com.spscommerce.rsx.OrderLevel.Address();
                orderLevelAddress.setAddressTypeCode("BT");
-               new Subline();
+               // FIX #8: removed dead `new Subline()` — instantiation with no assignment was a no-op
                SublineItemDetail sublineItemDetail = new SublineItemDetail();
                if (((CopyOfOutboundDeliveryByIDResponseItem)od.getItem().get(0)).getID() != null) {
                   sublineItemDetail.setLineSequenceNumber(((CopyOfOutboundDeliveryByIDResponseItem)od.getItem().get(0)).getID());
@@ -476,7 +481,8 @@ public class EDI856ResponseXMLFile {
                SOPacklevel.setPack(SOPpack);
                PhysicalDetails physicalDetails = new PhysicalDetails();
                if (od.getPackQualifier() != null) {
-                  physicalDetails.setPackQualifier("OU");
+                  // FIX #12: was hardcoded to "OU" — use the actual qualifier from the data
+                  physicalDetails.setPackQualifier(od.getPackQualifier());
                }
 
                if (od.getPackvalue() != null) {
@@ -486,7 +492,8 @@ public class EDI856ResponseXMLFile {
                }
 
                if (od.getPackSize() != null) {
-                  physicalDetails.setPackSize(BigDecimal.valueOf(Long.parseLong(od.getPackSize())));
+                  // FIX #10: Long.parseLong() truncates decimals and throws on values like "1.5"
+                  physicalDetails.setPackSize(new BigDecimal(od.getPackSize()));
                } else {
                   physicalDetails.setPackSize(BigDecimal.ZERO);
                }
@@ -507,7 +514,8 @@ public class EDI856ResponseXMLFile {
                   palletInformation.setPalletValue(Integer.valueOf(od.getPalletValue()));
                }
 
-               if (od.getPalletValue() != null) {
+               // FIX #11: was guarded by getPalletValue() != null — wrong field; check the field being set
+               if (od.getPalletStructureCode() != null) {
                   palletInformation.setPalletStructureCode(od.getPalletStructureCode());
                }
 
@@ -672,7 +680,11 @@ public class EDI856ResponseXMLFile {
                      SOPacklevel.getItemLevel().add(SOPItemLevel);
                      dates = new Dates();
                      dates.setDateTimeQualifier("011");
-                     if (od.getShippingPeriod().getDateTimePeriod().getStartDateTime().getValue() != null) {
+                     // FIX #7 (continued): same null-chain guard applied here
+                     if (od.getShippingPeriod() != null
+                           && od.getShippingPeriod().getDateTimePeriod() != null
+                           && od.getShippingPeriod().getDateTimePeriod().getStartDateTime() != null
+                           && od.getShippingPeriod().getDateTimePeriod().getStartDateTime().getValue() != null) {
                         dates.setDate(od.getShippingPeriod().getDateTimePeriod().getStartDateTime().getValue());
                      }
                   }
@@ -710,8 +722,9 @@ public class EDI856ResponseXMLFile {
                jaxbMarshaller.setProperty("jaxb.formatted.output", true);
                LocalDateTime currentDateTime = LocalDateTime.now();
                DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss");
-               currentDateTime.format(formatter);
-               String outputFilePath = System.getProperty("user.dir") + "/integrationHome/fileprocessing/edi856/generatedOutput/" + OBDIid + ".xml";
+               // FIX #9: formatted result was discarded; store it and include in filename to avoid collisions
+               String timestamp = currentDateTime.format(formatter);
+               String outputFilePath = System.getProperty("user.dir") + "/integrationHome/fileprocessing/edi856/generatedOutput/" + OBDIid + "_" + timestamp + ".xml";
                jaxbMarshaller.marshal(shipments, new File(outputFilePath));
             }
          }

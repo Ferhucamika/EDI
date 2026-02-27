@@ -26,11 +26,7 @@ public class FtpConnection {
             System.out.println("Current directory is " + ftp.printWorkingDirectory());
             FTPFile[] ftpFiles = ftp.listFiles();
             if (ftpFiles != null && ftpFiles.length > 0) {
-               FTPFile[] var6 = ftpFiles;
-               int var7 = ftpFiles.length;
-
-               for(int var8 = 0; var8 < var7; ++var8) {
-                  FTPFile file = var6[var8];
+               for (FTPFile file : ftpFiles) {
                   if (file.isFile()) {
                      System.out.println("File is " + file.getName());
                      OutputStream output = new FileOutputStream(localDirectory + "/" + file.getName());
@@ -79,18 +75,20 @@ public class FtpConnection {
             ftp.enterLocalPassiveMode();
             ftp.changeWorkingDirectory(remoteDirectory);
             File folder = new File(localDirectory);
+            // FIX #13: list files only once; reuse the array for iteration to avoid a second
+            // listFiles() call (which could return null if the directory changes between calls)
             File[] localFiles = folder.listFiles();
             if (localFiles != null && localFiles.length > 0) {
-               File[] var8 = folder.listFiles();
-               int var9 = var8.length;
-
-               for(int var10 = 0; var10 < var9; ++var10) {
-                  File file = var8[var10];
+               for (File file : localFiles) {
                   if (file.isFile()) {
-                     FileInputStream input = new FileInputStream(localDirectory + "/" + file.getName());
-                     ftp.storeFile(file.getName(), input);
-                     input.close();
-                     file.delete();
+                     // FIX #15: use try-with-resources so the stream is always closed
+                     try (FileInputStream input = new FileInputStream(localDirectory + "/" + file.getName())) {
+                        ftp.storeFile(file.getName(), input);
+                     }
+                     // FIX #14: check and log delete failures
+                     if (!file.delete()) {
+                        System.out.println("Warning: Failed to delete local file after upload: " + file.getName());
+                     }
                   }
                }
             }
@@ -133,18 +131,19 @@ public class FtpConnection {
             ftp.enterLocalPassiveMode();
             ftp.changeWorkingDirectory(remoteDirectory);
             File folder = new File(localDirectory);
+            // FIX #13: list files only once; reuse the array for iteration
             File[] localFiles = folder.listFiles();
             if (localFiles != null && localFiles.length > 0) {
-               File[] var8 = folder.listFiles();
-               int var9 = var8.length;
-
-               for(int var10 = 0; var10 < var9; ++var10) {
-                  File file = var8[var10];
+               for (File file : localFiles) {
                   if (file.isFile()) {
-                     FileInputStream input = new FileInputStream(localDirectory + "/" + file.getName());
-                     ftp.storeFile(file.getName(), input);
-                     input.close();
-                     file.delete();
+                     // FIX #15: use try-with-resources so the stream is always closed
+                     try (FileInputStream input = new FileInputStream(localDirectory + "/" + file.getName())) {
+                        ftp.storeFile(file.getName(), input);
+                     }
+                     // FIX #14: check and log delete failures
+                     if (!file.delete()) {
+                        System.out.println("Warning: Failed to delete local file after upload: " + file.getName());
+                     }
                   }
                }
             }
@@ -169,6 +168,9 @@ public class FtpConnection {
 
    }
 
+   // NOTE (#3): The accountname parameter is accepted but currently unused for routing.
+   // Add partner-specific directory logic here (similar to FtpServerConn810/855) once
+   // the required FTP properties for each trading partner are defined.
    public void FtpServerConn856(String accountname) {
       FTPClient ftp = new FTPClient();
       String remoteDirectory = PropertyFileHandler.PROPERTY_OBJECT.getProperty("856_FTP_FOLDER_DIR");
@@ -181,18 +183,19 @@ public class FtpConnection {
             ftp.enterLocalPassiveMode();
             ftp.changeWorkingDirectory(remoteDirectory);
             File folder = new File(localDirectory);
+            // FIX #13: list files only once; reuse the array for iteration
             File[] localFiles = folder.listFiles();
             if (localFiles != null && localFiles.length > 0) {
-               File[] var8 = folder.listFiles();
-               int var9 = var8.length;
-
-               for(int var10 = 0; var10 < var9; ++var10) {
-                  File file = var8[var10];
+               for (File file : localFiles) {
                   if (file.isFile()) {
-                     FileInputStream input = new FileInputStream(localDirectory + "/" + file.getName());
-                     ftp.storeFile(file.getName(), input);
-                     input.close();
-                     file.delete();
+                     // FIX #15: use try-with-resources so the stream is always closed
+                     try (FileInputStream input = new FileInputStream(localDirectory + "/" + file.getName())) {
+                        ftp.storeFile(file.getName(), input);
+                     }
+                     // FIX #14: check and log delete failures
+                     if (!file.delete()) {
+                        System.out.println("Warning: Failed to delete local file after upload: " + file.getName());
+                     }
                   }
                }
             }

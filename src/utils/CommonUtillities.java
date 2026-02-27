@@ -36,7 +36,9 @@ public class CommonUtillities {
    public static File[] validateFileInFolder(String folderNameOrPath) {
       File folder = new File(folderNameOrPath);
       File[] listOfFiles = folder.listFiles();
-      if (listOfFiles.length <= 0) {
+      // FIX #17: listFiles() returns null (not empty array) when path is not a directory
+      // or an I/O error occurs — guard null before accessing .length
+      if (listOfFiles == null || listOfFiles.length <= 0) {
          System.exit(0);
       }
 
@@ -44,30 +46,29 @@ public class CommonUtillities {
    }
 
    public static void moveFileFromOneFolderToAnother(String fileFromLocation, String fileToLocation) {
-      FileInputStream instream = null;
-      FileOutputStream outstream = null;
       dir = System.getProperty("user.dir");
+      File infile = new File(dir + fileFromLocation);
+      File outfile = new File(dir + fileToLocation);
 
-      try {
-         File infile = new File(dir + fileFromLocation);
-         File outfile = new File(dir + fileToLocation);
-         instream = new FileInputStream(infile);
-         outstream = new FileOutputStream(outfile);
+      // FIX #18: use try-with-resources so both streams are always closed even on exception
+      try (FileInputStream instream = new FileInputStream(infile);
+           FileOutputStream outstream = new FileOutputStream(outfile)) {
          byte[] buffer = new byte[1024];
-
          int length;
-         while((length = instream.read(buffer)) > 0) {
+         while ((length = instream.read(buffer)) > 0) {
             outstream.write(buffer, 0, length);
          }
-
-         instream.close();
-         outstream.close();
          System.gc();
          System.out.println("File copied successfully!!");
       } catch (IOException var8) {
          var8.printStackTrace();
+         return;
       }
 
+      // FIX #18: method is named "move" but source was never deleted — delete after successful copy
+      if (!infile.delete()) {
+         System.out.println("Warning: Failed to delete source file after move: " + infile.getName());
+      }
    }
 
    public static void deleteFile(String filePath) {

@@ -48,11 +48,13 @@ public class WebserviceDataTypeConversion850 {
    public static XMLGregorianCalendar convertToXmlGregorianCalendar(String value) throws DatatypeConfigurationException {
       String formatStyle = "yyyy-MM-dd'T'HH:mm:ss'Z'";
       DateFormat format = new SimpleDateFormat(formatStyle);
-      format.setTimeZone(TimeZone.getTimeZone("EST"));
+      // FIX #19: "EST" is always UTC-5 and ignores daylight saving time;
+      // "America/New_York" handles DST correctly
+      format.setTimeZone(TimeZone.getTimeZone("America/New_York"));
       Date date = convertStringToDate(value);
       Calendar calendar = Calendar.getInstance();
       calendar.setTime(date);
-      calendar.setTimeZone(TimeZone.getTimeZone("EST"));
+      calendar.setTimeZone(TimeZone.getTimeZone("America/New_York"));
       calendar.set(11, 10);
       calendar.set(12, 30);
       calendar.set(13, 0);
@@ -96,8 +98,10 @@ public class WebserviceDataTypeConversion850 {
    public static LOCALNORMALISEDDateTime convertToLOCALNORMALISEDDateTime(String value) throws DatatypeConfigurationException {
       System.out.println(value);
       LOCALNORMALISEDDateTime localNormalisedDateTime = new LOCALNORMALISEDDateTime();
-      localNormalisedDateTime.setValue(convertToXmlGregorianCalendar(value));
-      System.out.println(convertToXmlGregorianCalendar(value));
+      // FIX #20: was calling convertToXmlGregorianCalendar(value) twice — store result and reuse
+      XMLGregorianCalendar converted = convertToXmlGregorianCalendar(value);
+      localNormalisedDateTime.setValue(converted);
+      System.out.println(converted);
       return localNormalisedDateTime;
    }
 

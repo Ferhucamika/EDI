@@ -33,21 +33,22 @@ public class Edi856MainProcess {
             while(true) {
                CustomOutboundDeliveryQueryByElementsSimpleByConfirmation customOBDI;
                ODByIDResponseMessageSync StandardODIResponse;
-               String message0;
                do {
                   if (!var5.hasNext()) {
                      if (!reponseMessageList.isEmpty()) {
                         date = new Date();
                         formatter = new SimpleDateFormat("dd-MM-yyyy-HH-mm-ss");
                         filename = "EDI856_" + formatter.format(date);
+                        // FIX #4: build header string and write it into the log file
                         String column0 = StringUtils.rightPad("Business Partner", 20, "");
                         String column1 = StringUtils.rightPad("Outbound Delivery Id", 15, "");
-                        (new StringBuilder()).append(column0).append(column1).toString();
+                        String header = column0 + column1;
+                        LogWriter.writeTextFile(header, filename, System.getProperty("user.dir") + "/integrationHome/fileprocessing/edi856/log/" + filename + ".txt");
                         Iterator var25 = reponseMessageList.iterator();
 
                         while(var25.hasNext()) {
-                           message0 = (String)var25.next();
-                           LogWriter.writeTextFile(message0, filename, System.getProperty("user.dir") + "/integrationHome/fileprocessing/edi856/log/" + filename + ".txt");
+                           String msg = (String)var25.next();
+                           LogWriter.writeTextFile(msg, filename, System.getProperty("user.dir") + "/integrationHome/fileprocessing/edi856/log/" + filename + ".txt");
                         }
                      }
 
@@ -60,18 +61,24 @@ public class Edi856MainProcess {
                   StandardODIResponse = edi856StandardODIRequestHandler.readRequestStandardOdi(customOBDI.getOutboundDeliveryUUID().getValue());
                } while(StandardODIResponse.getOutboundDelivery().size() <= 0);
 
-               String message1;
-               String id;
-               if (((ODByIDResponse)StandardODIResponse.getOutboundDelivery().get(0)).isEnableASN() == null) {
-                  CustomOutboundDeliveryReadByIDResponseMessageSync readResponse = edi856CustomODIRequestHander.ODIReadRequestHandler(customOBDI.getOutboundDeliveryID().getValue());
+               String id = customOBDI.getOutboundDeliveryID().getValue();
+
+               // FIX #1: original code triggered processing when isEnableASN() == null (missing/unset),
+               // which is backwards. Process only when ASN is explicitly enabled (non-null and true).
+               Boolean enableASN = ((ODByIDResponse)StandardODIResponse.getOutboundDelivery().get(0)).isEnableASN();
+               if (enableASN != null && enableASN) {
+                  CustomOutboundDeliveryReadByIDResponseMessageSync readResponse = edi856CustomODIRequestHander.ODIReadRequestHandler(id);
                   EDI856ResponseXMLFile responseXMLFile = new EDI856ResponseXMLFile();
-                  responseXMLFile.fileCreation(StandardODIResponse, customOBDI.getOutboundDeliveryID().getValue(), readResponse);
+                  responseXMLFile.fileCreation(StandardODIResponse, id, readResponse);
                   FtpConnection ftpConnection = new FtpConnection();
-                  message1 = ((ODByIDResponse)StandardODIResponse.getOutboundDelivery().get(0)).getTradingPartnerId();
-                  ftpConnection.FtpServerConn856(message1);
+                  String tradingPartnerId = ((ODByIDResponse)StandardODIResponse.getOutboundDelivery().get(0)).getTradingPartnerId();
+                  // NOTE: FtpServerConn856 currently ignores the accountname parameter;
+                  // partner-specific FTP routing should be added inside that method.
+                  ftpConnection.FtpServerConn856(tradingPartnerId);
                   TimeUnit.SECONDS.sleep(10L);
-                  id = customOBDI.getOutboundDeliveryID().getValue();
-                  edi856CustomODIRequestHander.ODIUpdateRequestHandler(id);
+
+                  // FIX #2: collect AccountName and build log entry BEFORE marking as processed,
+                  // so the record is not permanently flagged if an exception occurs here.
                   String AccountName = "";
                   if (StandardODIResponse.getOutboundDelivery() != null) {
                      Iterator var16 = StandardODIResponse.getOutboundDelivery().iterator();
@@ -101,15 +108,18 @@ public class Edi856MainProcess {
                   String message0 = StringUtils.rightPad(AccountName, 20, "");
                   String message1 = StringUtils.rightPad(id, 15, "");
                   String message = message0 + message1;
-                  reponseMessageList.add(message);
-                  TimeUnit.SECONDS.sleep(10L);
-               } else {
-                  String id = customOBDI.getOutboundDeliveryID().getValue();
+                  // FIX #2: update only after log entry is ready
                   edi856CustomODIRequestHander.ODIUpdateRequestHandler(id);
-                  message0 = StringUtils.rightPad(((ODByIDResponse)StandardODIResponse.getOutboundDelivery().get(0)).getID().getValue(), 20, "");
-                  message1 = StringUtils.rightPad("Outbound delivery is not enabled for ASN", 15, "");
-                  id = message0 + message1;
-                  reponseMessageList.add(id);
+                  reponseMessageList.add(message);
+                  // FIX #5: removed redundant second 10-second sleep (was sleeping 20s total per delivery)
+               } else {
+                  // Delivery not enabled for ASN — log it and mark as processed
+                  String message0 = StringUtils.rightPad(((ODByIDResponse)StandardODIResponse.getOutboundDelivery().get(0)).getID().getValue(), 20, "");
+                  String message1 = StringUtils.rightPad("Outbound delivery is not enabled for ASN", 15, "");
+                  String logEntry = message0 + message1;
+                  // FIX #2: build log entry before calling update
+                  edi856CustomODIRequestHander.ODIUpdateRequestHandler(id);
+                  reponseMessageList.add(logEntry);
                }
             }
          }
